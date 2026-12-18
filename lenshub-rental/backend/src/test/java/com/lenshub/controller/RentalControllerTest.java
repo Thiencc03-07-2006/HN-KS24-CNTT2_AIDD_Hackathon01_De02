@@ -7,12 +7,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.lenshub.exception.GlobalExceptionHandler;
 import com.lenshub.model.Device;
 import com.lenshub.model.DeviceCategory;
 import com.lenshub.model.Rental;
+import com.lenshub.model.RentalExtension;
 import com.lenshub.model.RentalStatus;
 import com.lenshub.repository.DeviceRepository;
+import com.lenshub.repository.RentalExtensionRepository;
 import com.lenshub.repository.RentalRepository;
 import com.lenshub.service.RentalService;
 import java.time.LocalDate;
@@ -25,6 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -38,13 +45,20 @@ class RentalControllerTest {
   @Mock
   private DeviceRepository deviceRepository;
 
+  @Mock
+  private RentalExtensionRepository extensionRepository;
+
   private MockMvc mockMvc;
 
   @BeforeEach
   void setUp() {
-    RentalService rentalService = new RentalService(rentalRepository, deviceRepository, TODAY);
+    ObjectMapper objectMapper = new ObjectMapper()
+        .registerModule(new JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    RentalService rentalService = new RentalService(rentalRepository, deviceRepository, extensionRepository, TODAY);
     mockMvc = MockMvcBuilders.standaloneSetup(new RentalController(rentalService))
         .setControllerAdvice(new GlobalExceptionHandler())
+        .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
         .build();
   }
 
@@ -128,6 +142,128 @@ class RentalControllerTest {
   @Test
   void pickUpRental_nonNumericId_returnsBadRequest() throws Exception {
     mockMvc.perform(post("/api/rentals/abc/pickup"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").isString());
+  }
+
+  @Test
+  void getRentalDetail_returnsFlatRentalIdInHistory() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(101L, cam, "2026-12-21", "2026-12-25", RentalStatus.RESERVED);
+    RentalExtension ext = new RentalExtension();
+    ext.setId(1L);
+    ext.setRental(r);
+    ext.setOldEndDate(LocalDate.parse("2026-12-23"));
+    ext.setNewEndDate(LocalDate.parse("2026-12-25"));
+    ext.setAddedDays(2);
+    ext.setFee(600000);
+    ext.setExtendedDate(LocalDate.parse(TODAY));
+    when(rentalRepository.findById(101L)).thenReturn(Optional.of(r));
+    when(extensionRepository.findByRentalIdOrderByIdAsc(101L)).thenReturn(List.of(ext));
+
+    mockMvc.perform(get("/api/rentals/101"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rental.id").value(101))
+        .andExpect(jsonPath("$.history[0].rentalId").value(101))
+        .andExpect(jsonPath("$.history[0].rental").doesNotExist())
+        .andExpect(jsonPath("$.history[0].fee").value(600000))
+        .andExpect(jsonPath("$.history[0].extendedDate").value(TODAY));
+  }
+
+  @Test
+  void extendRental_validPayload_returnsUpdatedRentalFeeAndHistory() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(101L, cam, "2026-12-21", "2026-12-23", RentalStatus.RESERVED);
+    when(rentalRepository.findById(101L)).thenReturn(Optional.of(r));
+    when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
+    when(rentalRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findByDeviceIdAndStatusIn(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+        .thenReturn(List.of(r));
+    when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> {
+      RentalExtension log = inv.getArgument(0);
+      log.setId(1L);
+      return log;
+    });
+    when(extensionRepository.findByRentalIdOrderByIdAsc(101L)).thenAnswer(inv -> List.of());
+
+    mockMvc.perform(post("/api/rentals/101/extend")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"newEndDate\":\"2026-12-28\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.fee").value(1380000))
+        .andExpect(jsonPath("$.rental.extensionCount").value(1))
+        .andExpect(jsonPath("$.rental.extensionFee").value(1380000))
+        .andExpect(jsonPath("$.rental.endDate").value("2026-12-28"))
+        .andExpect(jsonPath("$.history").isArray());
+  }
+
+  @Test
+  void returnRental_validWithDamageFee_returnsSettlementJson() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(201L, cam, "2026-12-16", "2026-12-19", RentalStatus.PICKED_UP);
+    when(rentalRepository.findByIdForUpdate(201L)).thenReturn(Optional.of(r));
+    when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    mockMvc.perform(post("/api/rentals/201/return")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"damageFee\":100000}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rental.status").value("RETURNED"))
+        .andExpect(jsonPath("$.rental.returnedDate").value(TODAY))
+        .andExpect(jsonPath("$.rental.lateFee").value(300000))
+        .andExpect(jsonPath("$.rental.damageFee").value(100000))
+        .andExpect(jsonPath("$.rental.refundAmount").value(600000))
+        .andExpect(jsonPath("$.rental.extraCharge").value(0));
+  }
+
+  @Test
+  void returnRental_emptyBody_defaultsDamageFeeToZero() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(202L, cam, "2026-12-19", "2026-12-21", RentalStatus.PICKED_UP);
+    when(rentalRepository.findByIdForUpdate(202L)).thenReturn(Optional.of(r));
+    when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    mockMvc.perform(post("/api/rentals/202/return"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rental.status").value("RETURNED"))
+        .andExpect(jsonPath("$.rental.damageFee").value(0))
+        .andExpect(jsonPath("$.rental.refundAmount").value(1000000));
+  }
+
+  @Test
+  void returnRental_floatDamageFee_returnsBadRequest() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(203L, cam, "2026-12-19", "2026-12-21", RentalStatus.PICKED_UP);
+    when(rentalRepository.findByIdForUpdate(203L)).thenReturn(Optional.of(r));
+
+    mockMvc.perform(post("/api/rentals/203/return")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"damageFee\":100.0}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").isString());
+  }
+
+  @Test
+  void getReturnReport_routeTakesPrecedenceOverPathId() throws Exception {
+    when(rentalRepository.findByStatusAndReturnedDateBetweenOrderByIdAsc(
+        RentalStatus.RETURNED, LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-21")))
+        .thenReturn(List.of());
+
+    mockMvc.perform(get("/api/rentals/report")
+            .param("from", "2026-12-01")
+            .param("to", "2026-12-21"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.from").value("2026-12-01"))
+        .andExpect(jsonPath("$.to").value("2026-12-21"))
+        .andExpect(jsonPath("$.returnedCount").value(0))
+        .andExpect(jsonPath("$.lateRate").value(0))
+        .andExpect(jsonPath("$.revenue").value(0));
+  }
+
+  @Test
+  void getReturnReport_missingParams_returnsBadRequest() throws Exception {
+    mockMvc.perform(get("/api/rentals/report"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error").isString());
   }

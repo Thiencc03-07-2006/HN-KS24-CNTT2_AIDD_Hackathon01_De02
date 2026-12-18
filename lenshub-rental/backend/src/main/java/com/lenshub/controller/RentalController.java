@@ -1,6 +1,9 @@
 package com.lenshub.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.lenshub.dto.CreateRentalRequest;
+import com.lenshub.dto.ExtendRentalRequest;
+import com.lenshub.dto.ReturnReportResponse;
 import com.lenshub.model.Rental;
 import com.lenshub.service.RentalService;
 import java.util.List;
@@ -26,6 +29,18 @@ public class RentalController {
     return Map.of("rentals", rentalService.listRentals(status, category, date));
   }
 
+  @GetMapping("/report")
+  public ReturnReportResponse getReturnReport(
+      @RequestParam(required = false) String from,
+      @RequestParam(required = false) String to) {
+    return rentalService.getReturnReport(from, to);
+  }
+
+  @GetMapping("/{id}")
+  public Map<String, Object> getRentalDetail(@PathVariable Long id) {
+    return rentalService.getRentalDetail(id);
+  }
+
   @PostMapping
   public ResponseEntity<Map<String, Rental>> createRental(@RequestBody CreateRentalRequest request) {
     Rental created = rentalService.createRental(request);
@@ -35,5 +50,20 @@ public class RentalController {
   @PostMapping("/{id}/pickup")
   public Map<String, Rental> pickUpRental(@PathVariable Long id) {
     return Map.of("rental", rentalService.pickUpRental(id));
+  }
+
+  @PostMapping("/{id}/extend")
+  public Map<String, Object> extendRental(
+      @PathVariable Long id,
+      @RequestBody(required = false) ExtendRentalRequest request) {
+    String newEndDate = request != null ? request.getNewEndDate() : null;
+    return rentalService.extendRental(id, newEndDate);
+  }
+
+  @PostMapping("/{id}/return")
+  public Map<String, Rental> returnRental(
+      @PathVariable Long id,
+      @RequestBody(required = false) JsonNode body) {
+    return Map.of("rental", rentalService.returnRental(id, body));
   }
 }
