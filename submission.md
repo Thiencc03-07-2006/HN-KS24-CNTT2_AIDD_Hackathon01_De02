@@ -1,9 +1,9 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 02
-- **Họ và tên:**
-- **Lớp:**
-- **Link repository GitHub:**
+- **Họ và tên:** Cao Chí Thiện
+- **Lớp:** HN-KS24-CNTT2
+- **Link repository GitHub:** https://github.com/Thiencc03-07-2006/HN-KS24-CNTT2_AIDD_Hackathon01_De02
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** Java 17.0.21.1 (Eclipse Adoptium Temurin), Node.js v26.15.0
 
@@ -32,25 +32,47 @@ Ghi đường dẫn các tệp quy ước dự án, đặc tả và kế hoạch
 Ghi đầu vào và kết quả chạy thật: ca thành công và ca lỗi (VD: lọc ngày `2026-12-22`, ngày sai, loại sai, nhận máy chưa tới ngày, nhận máy đơn không tồn tại).
 
 ```shell
-# Đã chạy (JUnit 5 + MockMvc trên branch feat/lenshub-rental, không phụ thuộc MySQL):
-cd lenshub-rental/backend
+# Khởi tạo DB (đã được người dùng xác nhận) & chạy Backend:
+Get-Content lenshub-rental/database/init.sql -Raw -Encoding UTF8 | mysql.exe -u root -h localhost -P 3306
+cd lenshub-rental/backend && .\gradlew.bat bootRun --console=plain
+curl.exe -s -i http://localhost:8080/api/health
+# Bộ kiểm thử JUnit 5 + MockMvc:
 .\gradlew.bat test --console=plain
+# Kịch bản API thật trên MySQL 8.0.45 (localhost:8080/api)
 ```
 
 ```text
-# Kết quả đã xác minh thật (BUILD SUCCESSFUL in 21s, exit code 0):
-- RentalServiceTest: 100/100 PASS (0 failures, 0 errors, 0 skipped)
-- RentalControllerTest: 18/18 PASS (0 failures, 0 errors, 0 skipped)
-- GlobalExceptionHandlerTest: 2/2 PASS (0 failures, 0 errors, 0 skipped)
-Bao phủ 4.1 trong unit/MockMvc test:
-- Lọc ngày endDate == 2026-12-22, startDate == 2026-12-21, đơn 1 ngày, ngày ngoài kỳ.
-- Ngày sai: 2026-13-01, 2026-02-29, 2026-04-31, 2026-12-5, abc, "   " -> HTTP 400.
-- Status sai: BAD, reserved, "   " -> HTTP 400.
-- Category: CAMERA, LENS, kết hợp LENS + PICKED_UP + 2026-12-22; sai (DRONE, camera, lens, "   ") -> HTTP 400.
-- Nhận máy: biên startDate/endDate -> 200 PICKED_UP; sai trạng thái/ngoài kỳ -> 409; không tồn tại -> 404; id "abc" -> 400.
+# Database initialization & Health API (MySQL 8.0.45, DESKTOP-VRM7TEG:3306):
+INIT_EXIT=0, VERIFY_EXIT=0 | Tables: devices (6 rows), rentals (20 rows)
+GET /api/health -> HTTP 200 | {"ok":true,"today":"2026-12-21"}
+GET /api/devices -> HTTP 200 | 6 thiết bị (id 1..6)
 
-# API thật trên MySQL & kiểm thử trình duyệt (mục 4.1):
-NOT VERIFIED (BLOCKED) — database lenshub_db chưa tồn tại trên MySQL 8.0.45 và chưa có xác nhận chạy lenshub-rental/database/init.sql (chứa DROP DATABASE IF EXISTS lenshub_db;).
+# JUnit 5 + MockMvc (BUILD SUCCESSFUL in 18s, exit code 0):
+- RentalServiceTest: 100/100 PASS | RentalControllerTest: 18/18 PASS | GlobalExceptionHandlerTest: 2/2 PASS
+
+# API thật trên MySQL (đã kiểm chứng):
+[PASS] GET /api/rentals?date=2026-12-22 -> HTTP 200 | IDs: 1,3,6,7 (gồm đơn #3, #6 kết thúc 2026-12-22)
+[PASS] GET /api/rentals?date=2026-12-21 -> HTTP 200 | IDs: 1,3,6,7 (gồm đơn #1 bắt đầu 2026-12-21)
+[PASS] GET /api/rentals?date=2026-13-01 -> HTTP 400 | {"error":"date is not a valid calendar date"}
+[PASS] GET /api/rentals?date=2026-02-29 -> HTTP 400 | {"error":"date is not a valid calendar date"}
+[PASS] GET /api/rentals?date=2026-12-5  -> HTTP 400 | {"error":"date must be a valid YYYY-MM-DD date"}
+[PASS] GET /api/rentals?date=abc        -> HTTP 400 | {"error":"date must be a valid YYYY-MM-DD date"}
+[PASS] GET /api/rentals?status=BAD      -> HTTP 400 | {"error":"Invalid status filter"}
+[PASS] GET /api/rentals?category=CAMERA -> HTTP 200 (10 đơn)
+[PASS] GET /api/rentals?category=LENS   -> HTTP 200 (10 đơn)
+[PASS] GET /api/rentals?category=DRONE  -> HTTP 400 | {"error":"Invalid category filter"}
+[PASS] GET /api/rentals?category=camera -> HTTP 400 | {"error":"Invalid category filter"}
+[PASS] GET /api/rentals?category=LENS&status=PICKED_UP&date=2026-12-22 -> HTTP 200 | IDs: 6,7
+[PASS] POST /api/rentals/abc/pickup -> HTTP 400 | {"error":"Invalid parameter: id"}
+[PASS] POST /api/rentals/999/pickup -> HTTP 404 | {"error":"Rental not found"}
+[PASS] POST /api/rentals/2/pickup   -> HTTP 409 | {"error":"Pick-up is only allowed during the rental period"}
+[PASS] POST /api/rentals/3/pickup   -> HTTP 409 | {"error":"Only RESERVED rentals can be picked up"}
+[PASS] POST /api/rentals/12/pickup  -> HTTP 409 | {"error":"Only RESERVED rentals can be picked up"}
+[PASS] POST /api/rentals/13/pickup  -> HTTP 409 | {"error":"Only RESERVED rentals can be picked up"}
+[PASS] POST /api/rentals/{id}/pickup (đơn động #27, 2026-12-21..22) -> HTTP 200 (PICKED_UP)
+
+# Kiểm thử trình duyệt 10 bước (UI mục 4.1):
+NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort tại C:\Users\Chi Thien\AppData\Local\Google\Chrome\User Data\DevToolsActivePort).
 ```
 
 ---
@@ -60,25 +82,63 @@ NOT VERIFIED (BLOCKED) — database lenshub_db chưa tồn tại trên MySQL 8.0
 Ghi các ca: thêm 1–3 ngày, thêm từ 4 ngày, trùng đơn khác của cùng thiết bị, gia hạn lần 3, ngày mới sai, đơn quá hạn, xem lịch sử.
 
 ```shell
-# Đã chạy (JUnit 5 + MockMvc trên branch feat/lenshub-rental, không phụ thuộc MySQL):
-cd lenshub-rental/backend
-.\gradlew.bat test --console=plain
+# Kiểm tra DDL bảng rental_extensions trên MySQL thật:
+DESCRIBE rental_extensions;
+SHOW CREATE TABLE rental_extensions\G
+SELECT * FROM rental_extensions ORDER BY id;
+# Kịch bản API thật & kiểm thử đồng thời (2 thread song song qua barrier trên localhost:8080/api)
 ```
 
 ```text
-# Kết quả đã xác minh thật (BUILD SUCCESSFUL in 21s, exit code 0, tổng 120/120 PASS):
-- Phí bậc thang (số học nguyên HALF_UP):
-  300000 x 1 = 300000; x 3 = 900000; x 4 = 1140000; x 5 = 1380000; x 7 = 1860000;
-  100001 x 4 = 380004; 100001 x 5 = 460005; 100002 x 5 = 460009.
-- Khóa chống race condition: InOrder Device -> Rental, không gọi findById(Rental) trước lock, dùng locking read findByDeviceIdAndStatusInForUpdate.
-- Lần 2 (1 -> 2) thành công; lần 3 (extensionCount == 2) -> 409.
-- Trùng ngày biên other.startDate == newEndDate -> 409; liền kề newEndDate + 1 -> 200; đơn CANCELLED bị loại bởi ACTIVE_STATUSES.
-- Đơn quá hạn (endDate < TODAY), RETURNED, CANCELLED -> 409; không tồn tại (kể cả body rỗng) -> 404.
-- newEndDate <= oldEndDate, +8 ngày, sai định dạng/ngày không tồn tại, JSON hỏng, overflow extensionFee -> 400.
-- GET /api/rentals/{id} và POST /api/rentals/{id}/extend trả rentalId phẳng trong history[].
+# DDL thực tế do Hibernate ddl-auto=update tạo (sau khi sửa explicit JPQL trong RentalExtensionRepository, commit a9c6e76):
+CREATE TABLE `rental_extensions` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `added_days` int NOT NULL,
+  `extended_date` date NOT NULL,
+  `fee` int NOT NULL,
+  `new_end_date` date NOT NULL,
+  `old_end_date` date NOT NULL,
+  `rental_id` bigint NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_rental_extensions_rental_id` (`rental_id`),
+  CONSTRAINT `fk_rental_extensions_rental` FOREIGN KEY (`rental_id`) REFERENCES `rentals` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 
-# Bảng MySQL rental_extensions (DESCRIBE / SHOW CREATE TABLE), API thật & reload trình duyệt (mục 4.2):
-NOT VERIFIED (BLOCKED) — database lenshub_db chưa tồn tại trên MySQL 8.0.45 và chưa có xác nhận chạy lenshub-rental/database/init.sql.
+# API thật trên MySQL:
+[PASS] GET /api/rentals/abc -> HTTP 400 | {"error":"Invalid parameter: id"}
+[PASS] GET /api/rentals/999 -> HTTP 404 | {"error":"Rental not found"}
+[PASS] POST /api/rentals/999/extend (body rỗng) -> HTTP 404 | {"error":"Rental not found"}
+[PASS] POST /api/rentals/9/extend -> HTTP 409 | {"error":"Maximum extension limit (2) reached"}
+[PASS] POST /api/rentals/10/extend -> HTTP 409 | {"error":"Rental is overdue; return it instead of extending"}
+[PASS] POST /api/rentals/12/extend -> HTTP 409 | {"error":"Only RESERVED or PICKED_UP rentals can be extended"}
+[PASS] POST /api/rentals/13/extend -> HTTP 409 | {"error":"Only RESERVED or PICKED_UP rentals can be extended"}
+[PASS] POST /api/rentals/4/extend {"newEndDate":"2026-12-28"} (trùng biên #5) -> HTTP 409 | {"error":"Device is booked by another rental in the extra days"}
+[PASS] POST /api/rentals/7/extend {"newEndDate":"2026-12-24"} (trùng #8) -> HTTP 409 | {"error":"Device is booked by another rental in the extra days"}
+[PASS] POST /api/rentals/1/extend (same endDate / +8d / 2026-13-01 / 2026-02-29 / {bad / {}) -> đều HTTP 400
+[PASS] Gia hạn #6 (+3d qua CANCELLED #12 lên 2026-12-25) -> HTTP 200 | extensionCount=1, extensionFee=360000; GET /rentals/6 trả history[0].rentalId=6, fee=360000
+[PASS] POST /api/rentals/6/extend {"newEndDate":"2026-12-26"} (trùng biên #20) -> HTTP 409
+[PASS] Đơn động #22 (device 1, 300k/ngày, 2027-01-01..02):
+  - Lần 1 +5 ngày (-> 2027-01-07): HTTP 200 | fee=1380000 (3x300000 + 2x240000)
+  - Lần 2 +1 ngày (-> 2027-01-08): HTTP 200 | fee=300000, extensionCount=2, extensionFee=1680000, history.length=2
+  - Lần 3 (-> 2027-01-09): HTTP 409 | {"error":"Maximum extension limit (2) reached"}
+
+# Dữ liệu MySQL rental_extensions thực tế sau kiểm thử (7 dòng khớp 100%):
+1 | added_days=3 | extended_date=2026-12-21 | fee=360000  | 2026-12-22 -> 2026-12-25 | rental_id=6
+2 | added_days=5 | extended_date=2026-12-21 | fee=1380000 | 2027-01-02 -> 2027-01-07 | rental_id=22
+3 | added_days=1 | extended_date=2026-12-21 | fee=300000  | 2027-01-07 -> 2027-01-08 | rental_id=22
+4 | added_days=1 | extended_date=2026-12-21 | fee=250000  | 2027-02-02 -> 2027-02-03 | rental_id=23
+5 | added_days=1 | extended_date=2026-12-21 | fee=250000  | 2027-02-03 -> 2027-02-04 | rental_id=23
+6 | added_days=1 | extended_date=2026-12-21 | fee=250000  | 2027-03-02 -> 2027-03-03 | rental_id=26
+7 | added_days=2 | extended_date=2026-12-21 | fee=500000  | 2027-03-03 -> 2027-03-05 | rental_id=26
+
+# Kiểm thử concurrency 2 kết nối song song trên MySQL 8.0.45 InnoDB:
+- C1 (2 extend đồng thời cùng 2027-02-04 trên id=23 khi extCount=1): [200, 400 "newEndDate must be after the current endDate"], extCount=2, history=2 (không stale read, không vượt 2 lần).
+- C1b (2 extend đồng thời 2027-03-04 vs 2027-03-05 trên id=26 khi extCount=1): 2027-03-05 thắng HTTP 200, 2027-03-04 đọc fresh row và bị từ chối HTTP 400, extCount=2, history=2.
+- C2 (extend 2027-02-12 vs create 2027-02-12..13 trên device 4): create=201 (id=25), extend=409 ("Device is booked by another rental in the extra days") — không bị REPEATABLE READ snapshot skew.
+- C3 (extend vs return trên đơn PICKED_UP id=27): return=200, extend=409, DB: status=RETURNED, end_date=2026-12-22, extCount=0, history=0.
+
+# Kiểm thử trình duyệt 10 bước (UI mục 4.2 & reload):
+NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort).
 ```
 
 ---
@@ -88,29 +148,41 @@ NOT VERIFIED (BLOCKED) — database lenshub_db chưa tồn tại trên MySQL 8.0
 Ghi các ca: trả trễ 1–2 ngày, trả trễ từ 3 ngày, phí trễ chạm trần cọc, có phí hư hỏng, phí hư hỏng sai, trả đơn chưa nhận máy, trả sớm (theo quyết định của bạn), báo cáo một khoảng ngày, báo cáo sai tham số.
 
 ```shell
-# Đã chạy (JUnit 5 + MockMvc trên branch feat/lenshub-rental, không phụ thuộc MySQL):
-cd lenshub-rental/backend
-.\gradlew.bat test --console=plain
+# Kịch bản API thật trên MySQL 8.0.45 & đối chiếu SQL độc lập:
+SELECT COUNT(*) AS returned_count,
+       SUM(CASE WHEN returned_date > end_date THEN 1 ELSE 0 END) AS late_count,
+       ROUND(SUM(CASE WHEN returned_date > end_date THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 0) AS late_rate_pct,
+       SUM(rental_fee + extension_fee + late_fee + damage_fee) AS revenue
+FROM rentals
+WHERE status = 'RETURNED' AND returned_date BETWEEN '2026-12-01' AND '2026-12-21';
 ```
 
 ```text
-# Kết quả đã xác minh thật (BUILD SUCCESSFUL in 21s, exit code 0, tổng 120/120 PASS):
-- Phí trễ & trần cọc (số học nguyên HALF_UP):
-  lateDays=0 -> 0; rate 150000: 1d -> 75000, 2d -> 150000;
-  rate 120000: 3d -> 240000; rate 350000 deposit 1200000: 5d -> 1200000 (chạm trần);
-  rate 100000 deposit 400000: 8d -> 400000 (chạm trần); rate 100001: 1d -> 50001, 2d -> 100001.
-- Quyết toán: hoàn cọc (trễ 300k + hư 100k, cọc 1M -> hoàn 600k, thu thêm 0);
-  hoà vốn (cọc 1.2M, trễ 1.2M -> 0/0); thu thêm (cọc 1.2M, trễ 1.2M + hư 250k -> hoàn 0, thu thêm 250k).
-- damageFee: body rỗng / {} / null -> 0; Integer.MAX_VALUE -> hợp lệ;
-  -1, 100.5, 100.0, "100", "abc", true, [], {}, 2147483648, 999999999999, JSON primitive/hỏng -> 400.
-- Trả sớm (đơn giả lập 2026-12-18..2026-12-23 trả ngày 2026-12-21): giữ nguyên rentalFee=600000, startDate/endDate; lateFee=0, refundAmount=400000, extraCharge=0, returnedDate=2026-12-21.
-- Sai trạng thái (RESERVED/RETURNED/CANCELLED) -> 409; không tồn tại -> 404; sau RETURNED gọi pickup/extend/return -> 409.
-- Báo cáo: dữ liệu khớp mẫu #13..#17 (5 đơn, 3 trễ, 60%, 4280000 VND); rỗng -> 0/0/0/0;
-  1/3 -> 33%, 2/3 -> 67%, 1/8 (12.5%) -> 13% (HALF_UP); doanh thu kiểu long (3000000000);
-  thiếu/sai tham số hoặc from > to -> 400; route /report ưu tiên hơn /{id}.
+# Báo cáo trước khi trả thêm (dữ liệu gốc init.sql #13..#17):
+[PASS] GET /api/rentals/report?from=2026-12-01&to=2026-12-21 -> HTTP 200 | {"from":"2026-12-01","to":"2026-12-21","returnedCount":5,"lateCount":3,"lateRate":60,"revenue":4280000}
+[PASS] GET /api/rentals/report?from=2026-12-05&to=2026-12-05 -> HTTP 200 | {"from":"2026-12-05","to":"2026-12-05","returnedCount":0,"lateCount":0,"lateRate":0,"revenue":0}
+[PASS] GET /api/rentals/report?from=2026-12-10&to=2026-12-10 -> HTTP 200 | {"from":"2026-12-10","to":"2026-12-10","returnedCount":1,"lateCount":0,"lateRate":0,"revenue":900000}
+[PASS] report thiếu from/to, ngày sai (2026-13-01), from > to (2026-12-22 > 2026-12-21) -> đều HTTP 400
 
-# API thật, đối chiếu SQL & kiểm thử trình duyệt (mục 4.3):
-NOT VERIFIED (BLOCKED) — database lenshub_db chưa tồn tại trên MySQL 8.0.45 và chưa có xác nhận chạy lenshub-rental/database/init.sql.
+# Trả máy lỗi & validate damageFee:
+[PASS] POST /api/rentals/999/return -> HTTP 404 | {"error":"Rental not found"}
+[PASS] POST /api/rentals/1/return (RESERVED), /12/return (CANCELLED), /13/return (RETURNED) -> đều HTTP 409
+[PASS] POST /api/rentals/3/return damageFee = -100, 100.5, 100.0, "100", "abc", true, 999999999999, {bad -> đều HTTP 400
+
+# Trả máy thành công & quyết toán thật trên MySQL:
+[PASS] #10 (trễ 2 ngày @300k + hư 100k, cọc 1M): HTTP 200 | lateFee=300000, damageFee=100000, refundAmount=600000, extraCharge=0, returnedDate=2026-12-21
+[PASS] Sau RETURNED #10 gọi pickup / extend / return -> đều HTTP 409
+[PASS] #11 (trễ 5 ngày @350k chạm trần cọc 1.2M + hư 250k): HTTP 200 | lateFee=1200000, damageFee=250000, refundAmount=0, extraCharge=250000, returnedDate=2026-12-21
+[PASS] #7 (trả sớm 2 ngày, 2026-12-18..23 trả 2026-12-21, Spec Mục 7): HTTP 200 | rentalFee=600000 (giữ nguyên), endDate=2026-12-23, lateFee=0, damageFee=0, refundAmount=400000, extraCharge=0, returnedDate=2026-12-21
+[PASS] Đặt đơn mới #21 trên device 6 ngày 2026-12-22..23 sau khi #7 trả sớm -> HTTP 201 (thiết bị được giải phóng ngay)
+[PASS] Đặt đơn trùng #21 trên device 6 ngày 2026-12-23..24 -> HTTP 409; > 14 ngày / ngày quá khứ / end < start -> đều HTTP 400
+
+# Báo cáo sau #10, #11, #7 (và sau concurrency C3 id=27):
+[PASS] Sau #10, #11, #7: GET /api/rentals/report?from=2026-12-01&to=2026-12-21 -> HTTP 200 | {"from":"2026-12-01","to":"2026-12-21","returnedCount":8,"lateCount":5,"lateRate":63,"revenue":9680000} (62.5% làm tròn HALF_UP -> 63%)
+[PASS] Sau C3 (#27 trả sớm 700k), đối chiếu SQL độc lập: returned_count=9, late_count=5, late_rate_pct=56, revenue=10380000
+
+# Kiểm thử trình duyệt 10 bước & Console (mục 4.3):
+NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort). Vite proxy đã kiểm tra: GET http://localhost:5173/ -> 200, GET http://localhost:5173/api/health -> 200 {"ok":true,"today":"2026-12-21"}.
 ```
 
 ---
@@ -131,6 +203,8 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 # git log --oneline (nhánh feat/lenshub-rental; nhánh master giữ nguyên ở baseline 21fb477):
+a9c6e76 fix(backend): use explicit JPQL query in RentalExtensionRepository
+2540911 docs(submission): record sample-agent review and verified test/build evidence
 bab2bc2 fix: prevent extendRental stale cache/snapshot, guard UI races, expand tests
 a86aa67 feat(frontend): integrate filters, pickup, extend history, return, and report UI
 dd0df63 feat(backend): add extension history table, extend API, return settlement, and report API
@@ -138,7 +212,7 @@ dd0df63 feat(backend): add extension history table, extend API, return settlemen
 b05e508 docs: add AGENTS.md, spec, and implementation plan
 21fb477 chore: initial unmodified starter-kit
 
-# git diff --stat 21fb477 HEAD (trước commit cập nhật submission.md):
+# git diff --stat 21fb477 a9c6e76 (trước commit cập nhật submission.md cuối):
  AGENTS.md                                          | 120 +++
  docs/plans/lenshub-rental-plan.md                  | 249 ++++++
  docs/specs/lenshub-rental.md                       | 415 ++++++++++
@@ -148,7 +222,7 @@ b05e508 docs: add AGENTS.md, spec, and implementation plan
  .../lenshub/exception/GlobalExceptionHandler.java  |  14 +
  .../java/com/lenshub/model/RentalExtension.java    |  75 ++
  .../com/lenshub/repository/DeviceRepository.java   |   9 +
- .../repository/RentalExtensionRepository.java      |   9 +
+ .../repository/RentalExtensionRepository.java      |  12 +
  .../com/lenshub/repository/RentalRepository.java   |  22 +
  .../java/com/lenshub/service/RentalService.java    | 238 +++++-
  .../lenshub/controller/RentalControllerTest.java   | 302 +++++++
@@ -157,20 +231,25 @@ b05e508 docs: add AGENTS.md, spec, and implementation plan
  lenshub-rental/frontend/src/App.jsx                | 617 +++++++++++++--
  lenshub-rental/frontend/src/api/rentalsApi.js      |  52 +-
  lenshub-rental/frontend/src/styles.css             | 100 ++-
- 18 files changed, 3160 insertions(+), 56 deletions(-)
+ submission.md                                      | 126 ++-
+ 19 files changed, 3274 insertions(+), 71 deletions(-)
 
-# npm run build (trong lenshub-rental/frontend/):
+# npm run build (trong lenshub-rental/frontend/, chạy lại cuối phiên):
 vite v5.4.21 building for production...
 ✓ 32 modules transformed.
 dist/index.html                   0.42 kB │ gzip:  0.29 kB
 dist/assets/index-DHKqHnfd.css    2.71 kB │ gzip:  0.98 kB
 dist/assets/index-DhS7PknT.js   156.53 kB │ gzip: 49.90 kB
-✓ built in 743ms
+✓ built in 511ms
 (exit code 0)
+
+# Independent Code Review (21fb477..a9c6e76):
+- Round 1 (21fb477..a86aa67): 1 Critical + 4 Important (đã sửa ở bab2bc2) + 5 Minor (ghi nhận hoãn).
+- Round 2 (a86aa67..a9c6e76): 0 Critical, 0 Important, 5 Minor — Ready to merge: Yes.
 
 # Nhận xét phạm vi thay đổi:
 Toàn bộ thay đổi nằm đúng trong phạm vi tài liệu (AGENTS.md, docs/), Backend (src/main, src/test), Frontend (src/) và submission.md. Không sửa sample-agent.diff, database/init.sql, .env hay cấu hình công nghệ nền; không commit .env, backend/build/, backend/.gradle/, frontend/node_modules/, frontend/dist/ hay thư mục .agents/.
 
-# Lưu ý trạng thái:
-Phần kiểm thử tích hợp trên MySQL thật (init.sql, DESCRIBE rental_extensions, API curl thật, UI trình duyệt 10 bước) đang chờ xác nhận chạy database/init.sql và sẽ được cập nhật vào mục 2–4 sau khi chạy xong.
+# Giới hạn còn tồn tại:
+- Kiểm thử trình duyệt thật 10 bước & Browser Console chưa chạy được do Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort). Vite server http://localhost:5173/ và proxy /api/health đều trả HTTP 200.
 ```
