@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createRental,
   extendRental,
@@ -69,6 +69,11 @@ export default function App() {
   const [reportError, setReportError] = useState("");
   const [loadingReport, setLoadingReport] = useState(false);
 
+  const listRequestIdRef = useRef(0);
+  const detailRequestIdRef = useRef(0);
+  const activePanelRef = useRef(null);
+  activePanelRef.current = activePanel;
+
   function buildDefaultForm(deviceList, systemToday) {
     return {
       deviceId: deviceList.length > 0 ? String(deviceList[0].id) : "",
@@ -79,12 +84,14 @@ export default function App() {
   }
 
   async function refreshList(nextFilters = filters) {
+    const reqId = ++listRequestIdRef.current;
     setLoadingList(true);
     try {
       const [healthData, rentalsData] = await Promise.all([
         fetchHealth(),
         fetchRentals(nextFilters),
       ]);
+      if (reqId !== listRequestIdRef.current) return;
       setToday(healthData.today);
       setRentals(rentalsData.rentals);
       setForm((prev) => ({
@@ -97,9 +104,12 @@ export default function App() {
         to: prev.to || healthData.today,
       }));
     } catch (err) {
+      if (reqId !== listRequestIdRef.current) return;
       setBanner({ type: "err", text: err.message });
     } finally {
-      setLoadingList(false);
+      if (reqId === listRequestIdRef.current) {
+        setLoadingList(false);
+      }
     }
   }
 
@@ -117,17 +127,26 @@ export default function App() {
   }, []);
 
   async function loadDetail(rentalId) {
+    const reqId = ++detailRequestIdRef.current;
     setLoadingDetail(true);
     try {
       const data = await fetchRentalDetail(rentalId);
+      if (reqId !== detailRequestIdRef.current || activePanelRef.current?.rentalId !== rentalId) {
+        return null;
+      }
       setDetailRental(data.rental);
       setExtensionHistory(data.history || []);
       return data;
     } catch (err) {
+      if (reqId !== detailRequestIdRef.current || activePanelRef.current?.rentalId !== rentalId) {
+        return null;
+      }
       setBanner({ type: "err", text: err.message });
       return null;
     } finally {
-      setLoadingDetail(false);
+      if (reqId === detailRequestIdRef.current) {
+        setLoadingDetail(false);
+      }
     }
   }
 
@@ -180,7 +199,9 @@ export default function App() {
   }
 
   async function openPanel(mode, rental) {
-    setActivePanel({ mode, rentalId: rental.id });
+    const nextPanel = { mode, rentalId: rental.id };
+    activePanelRef.current = nextPanel;
+    setActivePanel(nextPanel);
     setDetailRental(rental);
     setExtensionHistory([]);
     setLastExtensionFee(null);
@@ -195,6 +216,8 @@ export default function App() {
   }
 
   function closePanel() {
+    detailRequestIdRef.current += 1;
+    activePanelRef.current = null;
     setActivePanel(null);
     setDetailRental(null);
     setExtensionHistory([]);
@@ -205,13 +228,16 @@ export default function App() {
   async function handleExtendSubmit(event) {
     event.preventDefault();
     if (!activePanel) return;
+    const targetRentalId = activePanel.rentalId;
     setBusyAction(true);
     try {
-      const data = await extendRental(activePanel.rentalId, extendDate);
-      setDetailRental(data.rental);
-      setExtensionHistory(data.history || []);
-      setLastExtensionFee(data.fee);
-      setExtendDate(addDays(data.rental.endDate, 1));
+      const data = await extendRental(targetRentalId, extendDate);
+      if (activePanelRef.current?.rentalId === targetRentalId) {
+        setDetailRental(data.rental);
+        setExtensionHistory(data.history || []);
+        setLastExtensionFee(data.fee);
+        setExtendDate(addDays(data.rental.endDate, 1));
+      }
       setBanner({
         type: "ok",
         text: `Đã gia hạn đơn #${data.rental.id} đến ${data.rental.endDate} · Phí lần này: ${money(data.fee)}`,
@@ -227,12 +253,15 @@ export default function App() {
   async function handleReturnSubmit(event) {
     event.preventDefault();
     if (!activePanel) return;
+    const targetRentalId = activePanel.rentalId;
     setBusyAction(true);
     try {
-      const data = await returnRental(activePanel.rentalId, damageFeeInput);
+      const data = await returnRental(targetRentalId, damageFeeInput);
       const returned = data.rental;
-      setDetailRental(returned);
-      setLastSettlement(returned);
+      if (activePanelRef.current?.rentalId === targetRentalId) {
+        setDetailRental(returned);
+        setLastSettlement(returned);
+      }
       setBanner({
         type: "ok",
         text: `Đã trả máy đơn #${returned.id} · Hoàn cọc: ${money(returned.refundAmount)} · Thu thêm: ${money(returned.extraCharge)}`,
@@ -366,7 +395,7 @@ export default function App() {
               {activePanel.mode === "history" && `Lịch sử gia hạn đơn #${detailRental.id}`}
               {activePanel.mode === "return" && `Trả máy & quyết toán đơn #${detailRental.id}`}
             </h3>
-            <button type="button" className="secondary" onClick={closePanel}>
+            <button type="button" className="secondary" disabled={busyAction} onClick={closePanel}>
               Đóng
             </button>
           </div>
@@ -593,6 +622,7 @@ export default function App() {
                           <button
                             type="button"
                             className="secondary"
+                            disabled={busyAction}
                             onClick={() => openPanel("extend", rental)}
                           >
                             Gia hạn
@@ -602,6 +632,7 @@ export default function App() {
                           <button
                             type="button"
                             className="warn"
+                            disabled={busyAction}
                             onClick={() => openPanel("return", rental)}
                           >
                             Trả máy
@@ -610,6 +641,7 @@ export default function App() {
                         <button
                           type="button"
                           className="ghost"
+                          disabled={busyAction}
                           onClick={() => openPanel("history", rental)}
                         >
                           Lịch sử

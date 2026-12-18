@@ -16,6 +16,15 @@ public interface RentalRepository extends JpaRepository<Rental, Long> {
 
   List<Rental> findByDeviceIdAndStatusIn(Long deviceId, List<RentalStatus> statuses);
 
+  @Query("SELECT r.device.id FROM Rental r WHERE r.id = :id")
+  Optional<Long> findDeviceIdById(@Param("id") Long id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT r FROM Rental r WHERE r.device.id = :deviceId AND r.status IN :statuses")
+  List<Rental> findByDeviceIdAndStatusInForUpdate(
+      @Param("deviceId") Long deviceId,
+      @Param("statuses") List<RentalStatus> statuses);
+
   List<Rental> findByStatusAndReturnedDateBetweenOrderByIdAsc(
       RentalStatus status, LocalDate from, LocalDate to);
 

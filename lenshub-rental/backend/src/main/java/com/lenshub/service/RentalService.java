@@ -178,6 +178,7 @@ public class RentalService {
     return rentalRepository.save(rental);
   }
 
+  @Transactional(readOnly = true)
   public Map<String, Object> getRentalDetail(Long rentalId) {
     Rental rental = rentalRepository.findById(rentalId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rental not found"));
@@ -195,14 +196,17 @@ public class RentalService {
 
   @Transactional
   public Map<String, Object> extendRental(Long rentalId, String rawNewEndDate) {
-    Rental initial = rentalRepository.findById(rentalId)
+    // Query scalar deviceId first so Rental is never cached in Hibernate L1 before acquiring locks.
+    Long deviceId = rentalRepository.findDeviceIdById(rentalId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rental not found"));
-    Long deviceId = initial.getDevice().getId();
     // Lock Device before Rental to serialize bookings/extensions on the same device without deadlock.
     Device device = deviceRepository.findByIdForUpdate(deviceId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Device not found"));
     Rental rental = rentalRepository.findByIdForUpdate(rentalId)
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rental not found"));
+    if (!rental.getDevice().getId().equals(deviceId)) {
+      throw new ApiException(HttpStatus.CONFLICT, "Rental device changed; please retry");
+    }
 
     if (rental.getStatus() != RentalStatus.RESERVED && rental.getStatus() != RentalStatus.PICKED_UP) {
       throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED or PICKED_UP rentals can be extended");
@@ -226,7 +230,8 @@ public class RentalService {
     }
 
     LocalDate extraStart = oldEndDate.plusDays(1);
-    boolean hasOverlap = rentalRepository.findByDeviceIdAndStatusIn(deviceId, ACTIVE_STATUSES).stream()
+    // Locking read avoids InnoDB REPEATABLE READ snapshot skew from findDeviceIdById.
+    boolean hasOverlap = rentalRepository.findByDeviceIdAndStatusInForUpdate(deviceId, ACTIVE_STATUSES).stream()
         .filter(other -> !other.getId().equals(rental.getId()))
         .anyMatch(other -> periodsOverlap(extraStart, newEndDate, other.getStartDate(), other.getEndDate()));
     if (hasOverlap) {

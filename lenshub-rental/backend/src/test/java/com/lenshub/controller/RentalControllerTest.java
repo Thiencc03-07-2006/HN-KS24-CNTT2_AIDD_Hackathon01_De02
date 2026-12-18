@@ -174,18 +174,20 @@ class RentalControllerTest {
   void extendRental_validPayload_returnsUpdatedRentalFeeAndHistory() throws Exception {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(101L, cam, "2026-12-21", "2026-12-23", RentalStatus.RESERVED);
-    when(rentalRepository.findById(101L)).thenReturn(Optional.of(r));
+    java.util.List<RentalExtension> savedLogs = new java.util.ArrayList<>();
+    when(rentalRepository.findDeviceIdById(101L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r));
     when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
     when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> {
       RentalExtension log = inv.getArgument(0);
       log.setId(1L);
+      savedLogs.add(log);
       return log;
     });
-    when(extensionRepository.findByRentalIdOrderByIdAsc(101L)).thenAnswer(inv -> List.of());
+    when(extensionRepository.findByRentalIdOrderByIdAsc(101L)).thenAnswer(inv -> savedLogs);
 
     mockMvc.perform(post("/api/rentals/101/extend")
             .contentType(MediaType.APPLICATION_JSON)
@@ -195,7 +197,37 @@ class RentalControllerTest {
         .andExpect(jsonPath("$.rental.extensionCount").value(1))
         .andExpect(jsonPath("$.rental.extensionFee").value(1380000))
         .andExpect(jsonPath("$.rental.endDate").value("2026-12-28"))
-        .andExpect(jsonPath("$.history").isArray());
+        .andExpect(jsonPath("$.history.length()").value(1))
+        .andExpect(jsonPath("$.history[0].rentalId").value(101))
+        .andExpect(jsonPath("$.history[0].fee").value(1380000))
+        .andExpect(jsonPath("$.history[0].extendedDate").value(TODAY));
+  }
+
+  @Test
+  void extendRental_notFoundWithEmptyBody_returnsNotFound() throws Exception {
+    when(rentalRepository.findDeviceIdById(999L)).thenReturn(Optional.empty());
+
+    mockMvc.perform(post("/api/rentals/999/extend"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").value("Rental not found"));
+  }
+
+  @Test
+  void extendRental_malformedJson_returnsBadRequest() throws Exception {
+    mockMvc.perform(post("/api/rentals/101/extend")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{bad"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Invalid JSON payload"));
+  }
+
+  @Test
+  void returnRental_malformedJson_returnsBadRequest() throws Exception {
+    mockMvc.perform(post("/api/rentals/201/return")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{bad"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Invalid JSON payload"));
   }
 
   @Test

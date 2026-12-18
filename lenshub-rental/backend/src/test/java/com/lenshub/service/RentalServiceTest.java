@@ -285,10 +285,10 @@ class RentalServiceTest {
   void extendRental_validFiveDays_locksDeviceThenRentalUpdatesAndLogsHistory() {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(101L, cam, "2026-12-21", "2026-12-23", RentalStatus.RESERVED);
-    when(rentalRepository.findById(101L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(101L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r));
     when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
     when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -301,6 +301,7 @@ class RentalServiceTest {
     assertEquals(1, r.getExtensionCount());
     assertEquals(1380000, r.getExtensionFee());
 
+    verify(rentalRepository, never()).findById(any());
     InOrder order = inOrder(deviceRepository, rentalRepository);
     order.verify(deviceRepository).findByIdForUpdate(10L);
     order.verify(rentalRepository).findByIdForUpdate(101L);
@@ -322,10 +323,10 @@ class RentalServiceTest {
     Rental r = rental(102L, lens, "2026-12-19", "2026-12-21", RentalStatus.PICKED_UP);
     r.setExtensionCount(1);
     r.setExtensionFee(150000);
-    when(rentalRepository.findById(102L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(102L)).thenReturn(Optional.of(20L));
     when(deviceRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(lens));
     when(rentalRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r));
     when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
     when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -343,7 +344,7 @@ class RentalServiceTest {
     Device cam = device(10L, DeviceCategory.CAMERA, 250000, 800000);
     Rental r = rental(103L, cam, "2026-12-26", "2026-12-29", RentalStatus.RESERVED);
     r.setExtensionCount(2);
-    when(rentalRepository.findById(103L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(103L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(103L)).thenReturn(Optional.of(r));
 
@@ -358,10 +359,10 @@ class RentalServiceTest {
     Device lens = device(20L, DeviceCategory.LENS, 150000, 600000);
     Rental r = rental(104L, lens, "2026-12-23", "2026-12-25", RentalStatus.RESERVED);
     Rental nextBooking = rental(105L, lens, "2026-12-28", "2026-12-30", RentalStatus.RESERVED);
-    when(rentalRepository.findById(104L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(104L)).thenReturn(Optional.of(20L));
     when(deviceRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(lens));
     when(rentalRepository.findByIdForUpdate(104L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r, nextBooking));
 
     ApiException ex = assertThrows(ApiException.class, () -> rentalService.extendRental(104L, "2026-12-28"));
@@ -375,10 +376,10 @@ class RentalServiceTest {
     Device lens = device(20L, DeviceCategory.LENS, 150000, 600000);
     Rental r = rental(104L, lens, "2026-12-23", "2026-12-25", RentalStatus.RESERVED);
     Rental nextBooking = rental(105L, lens, "2026-12-28", "2026-12-30", RentalStatus.RESERVED);
-    when(rentalRepository.findById(104L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(104L)).thenReturn(Optional.of(20L));
     when(deviceRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(lens));
     when(rentalRepository.findByIdForUpdate(104L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r, nextBooking));
     when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
     when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -395,10 +396,10 @@ class RentalServiceTest {
     Device lens = device(20L, DeviceCategory.LENS, 120000, 500000);
     Rental r = rental(106L, lens, "2026-12-20", "2026-12-22", RentalStatus.PICKED_UP);
     // Repository filters to ACTIVE_STATUSES (RESERVED, PICKED_UP), so cancelled rentals are excluded.
-    when(rentalRepository.findById(106L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(106L)).thenReturn(Optional.of(20L));
     when(deviceRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(lens));
     when(rentalRepository.findByIdForUpdate(106L)).thenReturn(Optional.of(r));
-    when(rentalRepository.findByDeviceIdAndStatusIn(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
         .thenReturn(List.of(r));
     when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
     when(extensionRepository.save(any(RentalExtension.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -407,14 +408,14 @@ class RentalServiceTest {
     Map<String, Object> result = rentalService.extendRental(106L, "2026-12-25");
 
     assertEquals(360000, result.get("fee"));
-    verify(rentalRepository).findByDeviceIdAndStatusIn(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP));
+    verify(rentalRepository).findByDeviceIdAndStatusInForUpdate(20L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP));
   }
 
   @Test
   void extendRental_overdueRental_throwsConflict() {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(107L, cam, "2026-12-16", "2026-12-20", RentalStatus.PICKED_UP);
-    when(rentalRepository.findById(107L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(107L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(107L)).thenReturn(Optional.of(r));
 
@@ -428,7 +429,7 @@ class RentalServiceTest {
   void extendRental_nonExtendableStatus_throwsConflictEvenWithoutDate(RentalStatus status) {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(108L, cam, "2026-12-21", "2026-12-23", status);
-    when(rentalRepository.findById(108L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(108L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(108L)).thenReturn(Optional.of(r));
 
@@ -442,7 +443,7 @@ class RentalServiceTest {
   void extendRental_invalidOrOutOfRangeNewEndDate_throwsBadRequest(String badDate) {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(109L, cam, "2026-12-21", "2026-12-23", RentalStatus.RESERVED);
-    when(rentalRepository.findById(109L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(109L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(109L)).thenReturn(Optional.of(r));
 
@@ -453,7 +454,7 @@ class RentalServiceTest {
 
   @Test
   void extendRental_notFound_throwsNotFound() {
-    when(rentalRepository.findById(999L)).thenReturn(Optional.empty());
+    when(rentalRepository.findDeviceIdById(999L)).thenReturn(Optional.empty());
 
     ApiException ex = assertThrows(ApiException.class, () -> rentalService.extendRental(999L, null));
 
@@ -623,7 +624,7 @@ class RentalServiceTest {
   void afterReturned_pickupExtendAndReturnAllThrowConflict() {
     Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
     Rental r = rental(208L, cam, "2026-12-19", "2026-12-21", RentalStatus.RETURNED);
-    when(rentalRepository.findById(208L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findDeviceIdById(208L)).thenReturn(Optional.of(10L));
     when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
     when(rentalRepository.findByIdForUpdate(208L)).thenReturn(Optional.of(r));
 
@@ -754,5 +755,110 @@ class RentalServiceTest {
   void getReturnReport_invalidParams_throwsBadRequest(String from, String to) {
     ApiException ex = assertThrows(ApiException.class, () -> rentalService.getReturnReport(from, to));
     assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"BAD", "reserved", "   "})
+  void listRentals_invalidStatus_throwsBadRequest(String invalidStatus) {
+    ApiException ex = assertThrows(ApiException.class, () -> rentalService.listRentals(invalidStatus, null, null));
+    assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+  }
+
+  @Test
+  void createRental_overlappingActiveRental_throwsConflict() {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental existing = rental(50L, cam, "2026-12-23", "2026-12-25", RentalStatus.RESERVED);
+    when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
+    when(rentalRepository.findByDeviceIdAndStatusIn(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+        .thenReturn(List.of(existing));
+
+    CreateRentalRequest req = new CreateRentalRequest();
+    req.setDeviceId(10L);
+    req.setCustomerName("Overlap");
+    req.setStartDate("2026-12-21");
+    req.setEndDate("2026-12-23");
+
+    ApiException ex = assertThrows(ApiException.class, () -> rentalService.createRental(req));
+    assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "2026-12-20, 2026-12-22",
+    "2026-12-25, 2026-12-24",
+    "2026-12-21, 2027-01-04"
+  })
+  void createRental_invalidDateRules_throwsBadRequest(String start, String end) {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
+
+    CreateRentalRequest req = new CreateRentalRequest();
+    req.setDeviceId(10L);
+    req.setCustomerName("Date Check");
+    req.setStartDate(start);
+    req.setEndDate(end);
+
+    ApiException ex = assertThrows(ApiException.class, () -> rentalService.createRental(req));
+    assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+  }
+
+  @Test
+  void extendRental_extensionFeeTotalOverflow_throwsBadRequest() {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(110L, cam, "2026-12-21", "2026-12-23", RentalStatus.RESERVED);
+    r.setExtensionFee(Integer.MAX_VALUE - 10);
+    when(rentalRepository.findDeviceIdById(110L)).thenReturn(Optional.of(10L));
+    when(deviceRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(cam));
+    when(rentalRepository.findByIdForUpdate(110L)).thenReturn(Optional.of(r));
+    when(rentalRepository.findByDeviceIdAndStatusInForUpdate(10L, List.of(RentalStatus.RESERVED, RentalStatus.PICKED_UP)))
+        .thenReturn(List.of(r));
+
+    ApiException ex = assertThrows(ApiException.class, () -> rentalService.extendRental(110L, "2026-12-24"));
+    assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    verify(extensionRepository, never()).save(any());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"abc\"", "123", "true", "{\"damageFee\":{}}", "{\"damageFee\":2147483648}"})
+  void returnRental_nonObjectOrInvalidDamageFee_throwsBadRequest(String json) throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(210L, cam, "2026-12-19", "2026-12-21", RentalStatus.PICKED_UP);
+    when(rentalRepository.findByIdForUpdate(210L)).thenReturn(Optional.of(r));
+
+    ApiException ex = assertThrows(ApiException.class, () -> rentalService.returnRental(210L, objectMapper.readTree(json)));
+    assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+  }
+
+  @Test
+  void returnRental_maxIntDamageFee_succeeds() throws Exception {
+    Device cam = device(10L, DeviceCategory.CAMERA, 300000, 1000000);
+    Rental r = rental(211L, cam, "2026-12-19", "2026-12-21", RentalStatus.PICKED_UP);
+    when(rentalRepository.findByIdForUpdate(211L)).thenReturn(Optional.of(r));
+    when(rentalRepository.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Rental saved = rentalService.returnRental(211L, objectMapper.readTree("{\"damageFee\":2147483647}"));
+    assertEquals(Integer.MAX_VALUE, saved.getDamageFee());
+    assertEquals(Integer.MAX_VALUE - 1000000, saved.getExtraCharge());
+  }
+
+  @Test
+  void getReturnReport_oneEighthLate_roundsHalfUpTo13() {
+    Device cam = device(1L, DeviceCategory.CAMERA, 300000, 1000000);
+    LocalDate from = LocalDate.parse("2026-12-01");
+    LocalDate to = LocalDate.parse("2026-12-10");
+    when(rentalRepository.findByStatusAndReturnedDateBetweenOrderByIdAsc(RentalStatus.RETURNED, from, to))
+        .thenReturn(List.of(
+            returnedRental(1L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(2L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(3L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(4L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(5L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(6L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(7L, cam, "2026-12-02", "2026-12-02", 300000, 0, 0, 0),
+            returnedRental(8L, cam, "2026-12-02", "2026-12-03", 300000, 0, 150000, 0)));
+
+    ReturnReportResponse report = rentalService.getReturnReport("2026-12-01", "2026-12-10");
+
+    assertEquals(13, report.getLateRate());
   }
 }
