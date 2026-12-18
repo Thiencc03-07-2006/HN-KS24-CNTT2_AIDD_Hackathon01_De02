@@ -20,7 +20,7 @@ Tệp này quy định các tiêu chuẩn kỹ thuật, kiến trúc, nghiệp v
 - `service/`: chứa toàn bộ logic nghiệp vụ, validate, tính toán VND, xử lý ngày tháng và quản lý `@Transactional`/khóa bản ghi.
 - `repository/`: chỉ kế thừa `JpaRepository`, định nghĩa query method hoặc `@Lock` JPQL.
 - `model/`: Entity JPA (`Device`, `Rental`, `RentalExtension`) và enum (`DeviceCategory`, `RentalStatus`).
-- `dto/`: Request/Response DTO (`CreateRentalRequest`, `ExtendRentalRequest`, `ReturnRentalRequest`, `ApiErrorResponse`, `ReturnReportResponse`).
+- `dto/`: Request/Response DTO (`CreateRentalRequest`, `ExtendRentalRequest`, `ApiErrorResponse`, `ReturnReportResponse`). Endpoint `POST /api/rentals/{id}/return` nhận trực tiếp `JsonNode` (không có DTO `ReturnRentalRequest`) để kiểm tra nghiêm ngặt kiểu số nguyên của `damageFee`.
 - `exception/`: `ApiException` và `GlobalExceptionHandler`.
 - Test tự động đặt tại `lenshub-rental/backend/src/test/java/com/lenshub/`.
 

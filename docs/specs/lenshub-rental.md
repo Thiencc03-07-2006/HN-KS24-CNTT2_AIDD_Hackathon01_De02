@@ -404,12 +404,12 @@ Tất cả trả JSON `{ "error": "..." }`.
 
 ---
 
-## 13. Acceptance Criteria (Tiêu chí nghiệm thu)
+## 13. Acceptance Criteria (Tiêu chí nghiệm thu — cập nhật đối chiếu 2026-12-18)
 
-- [ ] Tất cả yêu cầu 4.1, 4.2, 4.3 hoạt động đúng với HTTP status `200`/`201`/`400`/`404`/`409` và format lỗi `{ "error": "..." }`.
-- [ ] Không hardcode dữ liệu mẫu; chạy đúng trên dữ liệu khác `init.sql`.
-- [ ] `rental_extensions` tồn tại bền vững trong MySQL, tự tạo khi khởi động với `init.sql` gốc (`ddl-auto=update`).
-- [ ] Giao dịch `@Transactional` và khóa bản ghi bảo vệ tính nhất quán khi gia hạn/tạo đơn.
-- [ ] Quyết định trả sớm khớp chính xác Mục 7 trong cả code, test và báo cáo.
-- [ ] React build (`npm run build`) không lỗi, thao tác UI đầy đủ 4.1–4.3, reload còn dữ liệu, Console không lỗi đỏ.
-- [ ] Chức năng cũ không bị hỏng; Backend chạy bằng `.\gradlew.bat bootRun` với `init.sql` gốc.
+- [x] Tất cả yêu cầu 4.1, 4.2, 4.3 hoạt động đúng với HTTP status `200`/`201`/`400`/`404`/`409` và format lỗi `{ "error": "..." }`. *(Xác minh trực tiếp qua source code + 120/120 unit/MockMvc test chạy lại ngày `2026-12-18`; kiểm thử API thật trên MySQL là bằng chứng phiên trước trong `submission.md` §2–§4, chưa tái chạy live trong phiên docs-only này.)*
+- [ ] Không hardcode dữ liệu mẫu; chạy đúng trên dữ liệu khác `init.sql`. *(Đã xác minh tĩnh qua `git grep` và unit test dùng dữ liệu tổng hợp không phụ thuộc `init.sql`; chưa chạy thử live trên một bộ dữ liệu MySQL hoàn toàn khác `init.sql`.)*
+- [ ] `rental_extensions` tồn tại bền vững trong MySQL, tự tạo khi khởi động với `init.sql` gốc (`ddl-auto=update`). *(Đã xác minh entity `RentalExtension`, JPQL, `ddl-auto=update` và `init.sql` nguyên vẹn; DDL/7 dòng thực tế ghi nhận ở phiên trước trong `submission.md` §3, chưa tái truy vấn MySQL trực tiếp trong phiên docs-only này.)*
+- [x] Giao dịch `@Transactional` và khóa bản ghi bảo vệ tính nhất quán khi gia hạn/tạo đơn. *(Xác minh trực tiếp trong `RentalService`/`RentalRepository`/`DeviceRepository` và unit test `InOrder`; kiểm thử concurrency C1/C1b/C2/C3 trên MySQL là bằng chứng phiên trước trong `submission.md` §3.)*
+- [x] Quyết định trả sớm khớp chính xác Mục 7 trong cả code, test và báo cáo. *(Xác minh trực tiếp tại `RentalService.returnRental`, `RentalServiceTest.returnRental_earlyReturn_keepsRentalFeeUnchangedAndRefundsDeposit` và phép tính `#7`, `#3`, `#27` trong `submission.md` §4.)*
+- [ ] React build (`npm run build`) không lỗi, thao tác UI đầy đủ 4.1–4.3, reload còn dữ liệu, Console không lỗi đỏ. *(`npm run build` đã xác nhận exit `0` ngày `2026-12-18`; tuy nhiên kiểm thử Chrome 10 bước/reload chỉ là bằng chứng tóm tắt phiên trước, chưa có file screenshot/script CDP trong repo, và `submission.md` §4 ghi nhận 3 log network 404 `/favicon.ico` từ starter-kit có thể hiển thị đỏ trong Console.)*
+- [ ] Chức năng cũ không bị hỏng; Backend chạy bằng `.\gradlew.bat bootRun` với `init.sql` gốc. *(Hồi quy đã xác minh qua code và unit/MockMvc test; chưa tái chạy live `bootRun` trên `init.sql` gốc trong phiên docs-only này.)*

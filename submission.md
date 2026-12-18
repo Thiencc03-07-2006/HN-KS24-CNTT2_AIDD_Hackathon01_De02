@@ -47,10 +47,11 @@ INIT_EXIT=0, VERIFY_EXIT=0 | Tables: devices (6 rows), rentals (20 rows)
 GET /api/health -> HTTP 200 | {"ok":true,"today":"2026-12-21"}
 GET /api/devices -> HTTP 200 | 6 thiết bị (id 1..6)
 
-# JUnit 5 + MockMvc (BUILD SUCCESSFUL in 18s, exit code 0):
-- RentalServiceTest: 100/100 PASS | RentalControllerTest: 18/18 PASS | GlobalExceptionHandlerTest: 2/2 PASS
+# JUnit 5 + MockMvc (chạy lại ngày 2026-12-18 bằng `.\gradlew.bat test --rerun-tasks --console=plain`, BUILD SUCCESSFUL in 18s, exit code 0):
+# Phạm vi: pure Mockito + standalone MockMvc (KHÔNG tải Spring context, KHÔNG kết nối/chạm MySQL thật; XML timestamp 2026-12-18T02:14:08Z–02:14:11Z).
+- RentalServiceTest: 100/100 PASS (0 fail/error/skip) | RentalControllerTest: 18/18 PASS | GlobalExceptionHandlerTest: 2/2 PASS
 
-# API thật trên MySQL (đã kiểm chứng):
+# API thật trên MySQL (bằng chứng phiên trước; chưa tái chạy live trong phiên rà soát docs-only ngày 2026-12-18):
 [PASS] GET /api/rentals?date=2026-12-22 -> HTTP 200 | IDs: 1,3,6,7 (gồm đơn #3, #6 kết thúc 2026-12-22)
 [PASS] GET /api/rentals?date=2026-12-21 -> HTTP 200 | IDs: 1,3,6,7 (gồm đơn #1 bắt đầu 2026-12-21)
 [PASS] GET /api/rentals?date=2026-13-01 -> HTTP 400 | {"error":"date is not a valid calendar date"}
@@ -71,7 +72,7 @@ GET /api/devices -> HTTP 200 | 6 thiết bị (id 1..6)
 [PASS] POST /api/rentals/13/pickup  -> HTTP 409 | {"error":"Only RESERVED rentals can be picked up"}
 [PASS] POST /api/rentals/{id}/pickup (đơn động #27, 2026-12-21..22) -> HTTP 200 (PICKED_UP)
 
-# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.1):
+# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.1; bằng chứng ghi nhận từ phiên trước, chưa tái chạy live ngày 2026-12-18, chưa lưu file screenshot/script CDP trong repo):
 [PASS] Step 1: Tải trang http://localhost:5173/ -> "Ngày hệ thống: 2026-12-21", 6 thiết bị (mặc định Canon EOS R6), 27 dòng từ MySQL.
 [PASS] Step 2: Lọc đồng thời PICKED_UP + LENS + 2026-12-22 -> giữ đủ 3 bộ lọc, hiện đúng đơn #6; nhấn "Xoá bộ lọc" -> đủ 27 dòng.
 [PASS] Step 4: Nhận máy #2 (ngoài kỳ 2026-12-24..26) -> banner lỗi "Pick-up is only allowed during the rental period" (HTTP 409), giữ nguyên "Đã đặt"; nhận máy #1 (2026-12-21..23) -> HTTP 200, chuyển "Đang thuê".
@@ -106,7 +107,7 @@ CREATE TABLE `rental_extensions` (
   CONSTRAINT `fk_rental_extensions_rental` FOREIGN KEY (`rental_id`) REFERENCES `rentals` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 
-# API thật trên MySQL:
+# API thật trên MySQL (bằng chứng phiên trước; chưa tái chạy live trong phiên rà soát docs-only ngày 2026-12-18):
 [PASS] GET /api/rentals/abc -> HTTP 400 | {"error":"Invalid parameter: id"}
 [PASS] GET /api/rentals/999 -> HTTP 404 | {"error":"Rental not found"}
 [PASS] POST /api/rentals/999/extend (body rỗng) -> HTTP 404 | {"error":"Rental not found"}
@@ -139,7 +140,7 @@ CREATE TABLE `rental_extensions` (
 - C2 (extend 2027-02-12 vs create 2027-02-12..13 trên device 4): create=201 (id=25), extend=409 ("Device is booked by another rental in the extra days") — không bị REPEATABLE READ snapshot skew.
 - C3 (extend vs return trên đơn PICKED_UP id=27): return=200, extend=409, DB: status=RETURNED, end_date=2026-12-22, extCount=0, history=0.
 
-# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.2 & reload):
+# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.2 & reload; bằng chứng ghi nhận từ phiên trước, chưa tái chạy live ngày 2026-12-18, chưa lưu file screenshot/script CDP trong repo):
 [PASS] Step 3: Mở "Lịch sử" đơn #6 -> panel "Lịch sử gia hạn đơn #6" hiển thị dòng id=1 (2026-12-22 -> 2026-12-25, 3 ngày, 360.000 VND, 2026-12-21).
 [PASS] Step 5: Gia hạn #1 thêm 4 ngày lên 2026-12-27 -> banner "Đã gia hạn đơn #1 đến 2026-12-27 · Phí lần này: 1.140.000 VND", cập nhật tiền thuê 2.040.000 VND, "Gia hạn: 1 lần", thêm dòng id=8 vào bảng lịch sử.
 [PASS] Step 6: Full reload (Page.reload ignoreCache=true) -> #1 vẫn hiển thị 2026-12-27, "Đang thuê", "Gia hạn: 1 lần"; mở "Lịch sử" vẫn thấy dòng id=8 (2026-12-23 -> 2026-12-27, 4 ngày, 1.140.000 VND, 2026-12-21) từ MySQL.
@@ -162,7 +163,7 @@ WHERE status = 'RETURNED' AND returned_date BETWEEN '2026-12-01' AND '2026-12-21
 ```
 
 ```text
-# Báo cáo trước khi trả thêm (dữ liệu gốc init.sql #13..#17):
+# Báo cáo trước khi trả thêm (dữ liệu gốc init.sql #13..#17; bằng chứng phiên trước, chưa tái chạy live ngày 2026-12-18):
 [PASS] GET /api/rentals/report?from=2026-12-01&to=2026-12-21 -> HTTP 200 | {"from":"2026-12-01","to":"2026-12-21","returnedCount":5,"lateCount":3,"lateRate":60,"revenue":4280000}
 [PASS] GET /api/rentals/report?from=2026-12-05&to=2026-12-05 -> HTTP 200 | {"from":"2026-12-05","to":"2026-12-05","returnedCount":0,"lateCount":0,"lateRate":0,"revenue":0}
 [PASS] GET /api/rentals/report?from=2026-12-10&to=2026-12-10 -> HTTP 200 | {"from":"2026-12-10","to":"2026-12-10","returnedCount":1,"lateCount":0,"lateRate":0,"revenue":900000}
@@ -185,15 +186,15 @@ WHERE status = 'RETURNED' AND returned_date BETWEEN '2026-12-01' AND '2026-12-21
 [PASS] Sau #10, #11, #7: GET /api/rentals/report?from=2026-12-01&to=2026-12-21 -> HTTP 200 | {"from":"2026-12-01","to":"2026-12-21","returnedCount":8,"lateCount":5,"lateRate":63,"revenue":9680000} (62.5% làm tròn HALF_UP -> 63%)
 [PASS] Sau C3 (#27 trả sớm 700k), đối chiếu SQL độc lập: returned_count=9, late_count=5, late_rate_pct=56, revenue=10380000
 
-# Kiểm thử trình duyệt thật 10 bước & Console (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.3 & hồi quy):
+# Kiểm thử trình duyệt thật 10 bước & Console (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.3 & hồi quy; bằng chứng ghi nhận từ phiên trước, chưa tái chạy live ngày 2026-12-18, chưa lưu file screenshot/script CDP trong repo):
 [PASS] Step 7: Trả sớm #3 (2026-12-19..22, damageFee=50000) -> banner "Đã trả máy đơn #3 · Hoàn cọc: 750.000 VND · Thu thêm: 0 VND", quyết toán: Ngày trả 2026-12-21, Tiền thuê 1.000.000 VND, Phí gia hạn 0 VND, Phí trễ 0 VND, Phí hư hỏng 50.000 VND, Hoàn cọc 750.000 VND, Thu thêm 0 VND; dòng #3 chuyển "Đã trả" và chỉ còn nút "Lịch sử".
 [PASS] Step 8: Báo cáo 2026-12-01..2026-12-21 -> 10 đơn đã trả / 5 trễ / 50% / 11.430.000 VND. Báo cáo sai 2026-12-22..2026-12-21 -> lỗi HTTP 400 "from date cannot be after to date", xoá thống kê cũ.
 [PASS] Step 9: Tạo đơn "UI Regression Guest" (Canon EOS R6, 2026-12-28..29) -> "Đã tạo đơn #28" (28 dòng); tạo trùng "UI Overlap Check" (2026-12-29..30) -> HTTP 409 "Device is already rented in this period" (giữ 28 dòng).
-[PASS] Step 10: Console & Network Audit (42 API calls):
+[PASS] Step 10: Console & Network Audit (bằng chứng ghi nhận ở phiên trước, 42 API calls; chưa tái chạy live trong phiên docs-only ngày 2026-12-18 và không lưu file screenshot/CDP script/raw log trong repo):
   - Runtime.consoleAPICalled errors/warnings: 0 (chỉ Vite debug + React DevTools info)
   - Runtime.exceptionThrown: 0
   - API >= 400: đúng 3 ca test âm có chủ đích (409 /api/rentals/2/pickup, 400 /api/rentals/report?from=2026-12-22&to=2026-12-21, 409 /api/rentals); 0 lỗi HTTP bất ngờ.
-  - Ghi chú nhẹ: 3 log 404 network cho /favicon.ico do starter-kit không có file favicon.
+  - Ghi chú nhẹ: 3 log 404 network cho /favicon.ico do starter-kit không có file favicon (lỗi tài nguyên 404 mức trình duyệt nằm ở CDP Log.entryAdded nên có thể hiện đỏ trong tab Console, không nằm trong Runtime.consoleAPICalled).
 ```
 
 ---
@@ -213,7 +214,25 @@ WHERE status = 'RETURNED' AND returned_date BETWEEN '2026-12-01' AND '2026-12-21
 Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `git status` và `npm run build` (trong `frontend/`). Ghi 1–2 câu nhận xét: có tệp nào bị sửa ngoài phạm vi không.
 
 ```text
-# git log --oneline (nhánh feat/lenshub-rental; nhánh master giữ nguyên ở baseline 21fb477):
+# Snapshot Git đã commit tại thời điểm 2026-12-18 (trước lượt rà soát/chỉnh sửa 4 file tài liệu cuối chưa commit):
+# Branch: feat/lenshub-rental | Upstream: origin/feat/lenshub-rental
+# HEAD:   1c6e06ae984a4878362dec57302a3547a5820efd (khớp origin/feat/lenshub-rental & remote HEAD)
+# Remote: origin https://github.com/Thiencc03-07-2006/HN-KS24-CNTT2_AIDD_Hackathon01_De02.git (HTTP 200 công khai)
+# master: 21fb477 (local only; giữ nguyên baseline, chưa push lên origin)
+
+# git status (tại snapshot commit 1c6e06a, trước khi sửa tài liệu cuối):
+On branch feat/lenshub-rental
+Your branch is up to date with 'origin/feat/lenshub-rental'.
+
+nothing to commit, working tree clean
+
+# Ghi chú phân biệt mốc thời gian Git (2026-12-18):
+# - Snapshot đã commit tại 1c6e06a: branch feat/lenshub-rental đồng bộ origin/feat/lenshub-rental, working tree clean (19 file đã commit).
+# - Trước khi commit đợt tài liệu cuối: 4 file được hiệu chỉnh để đồng bộ mô tả/bằng chứng gồm AGENTS.md, docs/specs/lenshub-rental.md, docs/plans/lenshub-rental-plan.md, submission.md.
+# - Sau khi commit và push đợt tài liệu cuối: xem commit HEAD mới nhất qua `git log -1 --oneline` và `git status` (không ghi trước commit hash mới trong tài liệu này).
+
+# git log --oneline (10 commit từ 1c6e06a về baseline 21fb477):
+1c6e06a (HEAD -> feat/lenshub-rental, origin/feat/lenshub-rental) docs(submission): record real Chrome 10-step UI and console verification
 a22481f docs(submission): update verified MySQL, DDL, API, concurrency, and review evidence
 a9c6e76 fix(backend): use explicit JPQL query in RentalExtensionRepository
 2540911 docs(submission): record sample-agent review and verified test/build evidence
@@ -222,9 +241,9 @@ a86aa67 feat(frontend): integrate filters, pickup, extend history, return, and r
 dd0df63 feat(backend): add extension history table, extend API, return settlement, and report API
 6abf6d2 feat(backend): fix date filter, add category filter, and pickup API
 b05e508 docs: add AGENTS.md, spec, and implementation plan
-21fb477 chore: initial unmodified starter-kit
+21fb477 (master) chore: initial unmodified starter-kit
 
-# git diff --stat 21fb477 a22481f (trước commit cập nhật kết quả Browser UI cuối):
+# git diff --stat 21fb477 1c6e06a (đã commit, trước lượt chỉnh sửa tài liệu cuối):
  AGENTS.md                                          | 120 +++
  docs/plans/lenshub-rental-plan.md                  | 249 ++++++
  docs/specs/lenshub-rental.md                       | 415 ++++++++++
@@ -243,10 +262,13 @@ b05e508 docs: add AGENTS.md, spec, and implementation plan
  lenshub-rental/frontend/src/App.jsx                | 617 +++++++++++++--
  lenshub-rental/frontend/src/api/rentalsApi.js      |  52 +-
  lenshub-rental/frontend/src/styles.css             | 100 ++-
- submission.md                                      | 199 ++++-
- 19 files changed, 3350 insertions(+), 68 deletions(-)
+ submission.md                                      | 212 ++++-
+ 19 files changed, 3363 insertions(+), 68 deletions(-)
 
-# npm run build (trong lenshub-rental/frontend/, chạy lại cuối phiên):
+# git diff 21fb477 1c6e06a -- sample-agent.diff lenshub-rental/database/init.sql:
+(rỗng — 2 file bảo vệ không thay đổi)
+
+# npm run build (trong lenshub-rental/frontend/, chạy lại ngày 2026-12-18):
 vite v5.4.21 building for production...
 ✓ 32 modules transformed.
 dist/index.html                   0.42 kB │ gzip:  0.29 kB
@@ -260,9 +282,26 @@ dist/assets/index-DhS7PknT.js   156.53 kB │ gzip: 49.90 kB
 - Round 2 (a86aa67..a9c6e76): 0 Critical, 0 Important, 5 Minor — Ready to merge: Yes.
 
 # Nhận xét phạm vi thay đổi:
-Toàn bộ thay đổi nằm đúng trong phạm vi tài liệu (AGENTS.md, docs/), Backend (src/main, src/test), Frontend (src/) và submission.md. Không sửa sample-agent.diff, database/init.sql, .env hay cấu hình công nghệ nền; không commit .env, backend/build/, backend/.gradle/, frontend/node_modules/, frontend/dist/ hay thư mục .agents/.
+Toàn bộ 19 tệp đã commit trong 21fb477..1c6e06a nằm đúng trong phạm vi tài liệu (AGENTS.md, docs/), Backend (src/main, src/test), Frontend (src/) và submission.md. Các file bảo vệ `sample-agent.diff` và `lenshub-rental/database/init.sql` không đổi so với `21fb477`; các file cấu hình công khai chứa `LENSHUB_TODAY` (`.env.example`, `application.properties`) cũng giữ nguyên so với `21fb477`. Tệp `.env` được `.gitignore` bỏ qua, không được track và không đọc/tiết lộ nội dung trong quá trình rà soát; không commit `backend/build/`, `backend/.gradle/`, `frontend/node_modules/`, `frontend/dist/` hay thư mục `.agents/`. Đợt hoàn thiện tài liệu cuối (2026-12-18) chỉ chỉnh sửa trong nhóm 4 file tài liệu đã rà soát (`AGENTS.md`, `docs/specs/lenshub-rental.md`, `docs/plans/lenshub-rental-plan.md`, `submission.md`).
 
 # Ghi chú kết nối Browser UI & giới hạn nhỏ còn tồn tại:
-- Subagent browser mặc định (mcp_chrome_devtools_list_pages) chỉ tìm DevToolsActivePort ở profile mặc định AppData\Local\Google\Chrome\User Data nên không kết nối port 9222. Do đó đã kết nối trực tiếp bằng Node.js WebSocket qua chuẩn Chrome DevTools Protocol (CDP) tới chính cửa sổ Chrome thật của người dùng tại http://localhost:9222 (Chrome/159.0.8154.59, tab http://localhost:5173/) để chạy đủ 10 bước UI và kiểm tra Console/Network thật.
-- 3 log 404 network duy nhất là /favicon.ico (starter-kit không có file favicon); 0 lỗi JS/React runtime.
+- Subagent browser mặc định (mcp_chrome_devtools_list_pages) chỉ tìm DevToolsActivePort ở profile mặc định AppData\Local\Google\Chrome\User Data nên không kết nối port 9222. Do đó phiên trước đã kết nối trực tiếp bằng Node.js WebSocket qua chuẩn Chrome DevTools Protocol (CDP) tới chính cửa sổ Chrome thật của người dùng tại http://localhost:9222 (Chrome/159.0.8154.59, tab http://localhost:5173/) để chạy đủ 10 bước UI và kiểm tra Console/Network thật.
+- 3 log 404 network duy nhất là /favicon.ico (starter-kit không có file favicon); 0 lỗi JS/React runtime ghi nhận trong Runtime.consoleAPICalled.
 ```
+
+---
+
+## 7. Đối chiếu yêu cầu đề thi & phạm vi xác minh (snapshot `2026-12-18`)
+
+| Nhóm yêu cầu PDF | PASS | PARTIAL | NOT VERIFIED | FAIL | Ghi chú trung thực |
+|---|---:|---:|---:|---:|---|
+| Chức năng 4.1, 4.2, 4.3 & trả sớm | 11 | 0 | 0 | 0 | Xác minh qua source code + `120/120` unit/MockMvc test chạy lại ngày `2026-12-18` (mock repo, không phải DB thật). |
+| Backend/API, error format, không hardcode | 6 | 0 | 0 | 0 | Xác minh trực tiếp trong `src/main` + `git grep` + test. |
+| Database (tĩnh, schema, khóa) | 3 | 0 | 1 | 0 | `init.sql` nguyên vẹn, entity & locking PASS. **NOT VERIFIED:** truy vấn sống `SHOW TABLES`/`DESCRIBE`/`SELECT` trong phiên ngày `2026-12-18` (port `3306` nghe, không có `mysql` trên PATH, không đọc `.env`). |
+| Frontend/UI & Build | 5 | 1 | 0 | 0 | `App.jsx`/`rentalsApi.js` đủ luồng 4.1–4.3; `npm run build` PASS. **PARTIAL:** chưa tái kiểm tra Console live trong phiên này và ghi nhận 3 log 404 `/favicon.ico` (starter-kit). |
+| Kiểm thử (unit vs integration MySQL/UI) | 1 | 0 | 4 | 0 | **PASS:** `120/120` unit/MockMvc chạy mới. **NOT VERIFIED** *(trong phiên docs-only ngày `2026-12-18`)*: `bootRun` trên `init.sql` gốc, API/concurrency live MySQL, 10 bước Chrome UI (chưa lưu screenshot/CDP script trong repo) và hồi quy live trên stack đang chạy — các mục này hiện dựa trên bằng chứng phiên trước ghi tại §2–§4. |
+| Quy trình AI-driven & `sample-agent.diff` | 4 | 0 | 0 | 0 | `b05e508` (AGENTS/spec/plan) commit trước code `6abf6d2`; `sample-agent.diff` nguyên vẹn và đủ 3 lỗi ở §5. |
+| Tài liệu (`submission.md`, `AGENTS.md`, spec, plan) | 2 | 2 | 0 | 0 | Thông tin cá nhân & số liệu bằng chứng nhất quán toán học. **PARTIAL** *(trạng thái tại thời điểm rà soát trước commit tài liệu cuối)*: đã sửa đồng bộ `AGENTS.md` (bỏ `ReturnRentalRequest`), checkbox Spec §13, bảng trạng thái Plan và `submission.md` §6–§7; trạng thái sau commit/push xem qua `git log -1` và `git status` (không ghi trước commit hash mới). |
+| Git & nộp bài | 3 | 1 | 1 | 0 | Commit đầu `21fb477` + 9 commit tiến độ tới `1c6e06a` (snapshot clean trước commit tài liệu cuối), không track `.env`/build/`node_modules`/`.agents/`, `.env` được ignore và không đọc nội dung, remote `origin/feat/lenshub-rental` (HTTP `200`). **PARTIAL:** tên repo có hậu tố `_De02` so với mẫu `[Tên Lớp]_AIDD_Hackathon01`. **NOT VERIFIED:** chưa có bằng chứng đã nộp link repo lên hệ thống thi. |
+
+> **Tổng cộng:** **35 PASS · 4 PARTIAL · 6 NOT VERIFIED · 0 FAIL** *(phân loại giữ nguyên theo bằng chứng tại thời điểm rà soát ngày `2026-12-18`, không tuyên bố đã nộp bài lên hệ thống thi; phân biệt rõ kiểm thử chạy lại ngày `2026-12-18` gồm `120/120` unit/MockMvc và `npm run build` với các bằng chứng live MySQL/CDP ghi nhận ở phiên trước và các kiểm thử chưa tái xác minh live).*

@@ -247,3 +247,24 @@ Kế hoạch này chia công việc thành **12 task nhỏ** theo đúng thứ t
 - **Kết quả mong đợi:** `submission.md` đầy đủ bằng chứng thật; Git có commit đầu nguyên bản + ≥ 3 commit tiến độ; `git status` sạch.
 - **Cách kiểm thử:** Chạy `git log --oneline`, `git status`, `git ls-files | Select-String "\.env$|node_modules|/build/|\.gradle"`.
 - **Điều kiện hoàn thành:** Không có file nhạy cảm/build bị track; báo cáo bàn giao theo đủ 12 mục.
+
+---
+
+## Trạng thái đối chiếu thực tế (snapshot tại commit `1c6e06a`, cập nhật `2026-12-18`)
+
+> Bảng dưới đây ghi nhận trạng thái thực tế dựa trên mã nguồn, lịch sử Git, lần chạy lại `120/120` unit/MockMvc test + `npm run build` ngày `2026-12-18` và bằng chứng phiên trước trong `submission.md`. Các kiểm tra live MySQL / `bootRun` / Chrome chưa tái chạy trong phiên docs-only được giữ đúng trạng thái `NOT VERIFIED` hoặc `PARTIAL`.
+
+| Task | Commit liên quan | Trạng thái | Ghi chú bằng chứng |
+|---|---|---|---|
+| Task 1 — Môi trường & `init.sql` | `21fb477` (baseline) | **NOT VERIFIED** *(tái xác minh phiên này)* | Port `3306` đang nghe, `node_modules` đã có, `init.sql` nguyên vẹn; kết quả nạp DB 6/20 dòng là bằng chứng phiên trước (`submission.md` §2). Không chạy lại `init.sql` và không đọc `.env`. |
+| Task 2 — Sửa lọc ngày & `GlobalExceptionHandler` | `6abf6d2` | **PASS** | Code + fresh unit/MockMvc test (`120/120` suite) PASS. |
+| Task 3 — Lọc `category` | `6abf6d2` | **PASS** | Code + fresh unit/MockMvc test PASS. |
+| Task 4 — `pickup` & khóa `createRental` | `6abf6d2` | **PASS** | Code + `@Transactional`/lock + fresh unit/MockMvc test PASS; API thật ghi nhận phiên trước. |
+| Task 5 — `RentalExtension` & repository | `dd0df63`, `a9c6e76` | **PASS** *(static/code)* | Entity, FK, index, explicit JPQL PASS; DDL thực tế trên MySQL là bằng chứng phiên trước (`submission.md` §3), chưa tái truy vấn sống. |
+| Task 6 — `extend` & `GET /{id}` | `dd0df63`, `bab2bc2` | **PASS** | Code + khóa `Device → Rental` + fresh unit/MockMvc test PASS; concurrency C1/C1b/C2/C3 ghi nhận phiên trước. |
+| Task 7 — `return` & quyết định trả sớm | `dd0df63` | **PASS** | Khớp Spec §7, fresh unit/MockMvc test PASS; API thật ghi nhận phiên trước. |
+| Task 8 — Báo cáo trả máy `report` | `dd0df63` | **PASS** | Route `/report`, công thức `HALF_UP`, fresh unit/MockMvc test PASS; SQL đối chiếu ghi nhận phiên trước. |
+| Task 9 — Giao diện React | `a86aa67`, `bab2bc2` | **PARTIAL** | Code + race guards + fresh `npm run build` PASS; chưa tái kiểm tra Console live trong phiên này và có 3 log 404 `/favicon.ico` ghi nhận từ starter-kit. |
+| Task 10 — Kiểm thử tự động & hồi quy thực tế | `6abf6d2`..`1c6e06a` | **PARTIAL** | `120/120` unit/MockMvc (mock repo) chạy mới PASS; kiểm thử live API/concurrency/10 bước Chrome UI chưa tái chạy trong phiên docs-only (không có file screenshot/script CDP trong repo). |
+| Task 11 — Phản biện `sample-agent.diff` | `2540911`, `a22481f` | **PASS** | `sample-agent.diff` nguyên vẹn; cả 3 lỗi nghiệp vụ (dòng 294, 299, 305–307) xác minh chính xác. |
+| Task 12 — `submission.md`, Git & bàn giao | `a22481f`, `1c6e06a` *(trước commit tài liệu cuối)* | **PARTIAL** | Đã cập nhật đồng bộ tài liệu trước khi tạo commit tài liệu cuối (không ghi trước commit hash mới); chưa xác minh nộp link repo lên hệ thống thi. |
