@@ -3,6 +3,7 @@ package com.lenshub.service;
 import com.lenshub.dto.CreateRentalRequest;
 import com.lenshub.exception.ApiException;
 import com.lenshub.model.Device;
+import com.lenshub.model.DeviceCategory;
 import com.lenshub.model.Rental;
 import com.lenshub.model.RentalStatus;
 import com.lenshub.repository.DeviceRepository;
@@ -14,6 +15,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RentalService {
@@ -57,7 +59,7 @@ public class RentalService {
     return deviceRepository.findAllByOrderByIdAsc();
   }
 
-  public List<Rental> listRentals(String statusFilter, String dateFilter) {
+  public List<Rental> listRentals(String statusFilter, String categoryFilter, String dateFilter) {
     RentalStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -66,16 +68,32 @@ public class RentalService {
         throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid status filter");
       }
     }
+    DeviceCategory category = null;
+    if (categoryFilter != null && !categoryFilter.isEmpty()) {
+      try {
+        category = DeviceCategory.valueOf(categoryFilter);
+      } catch (IllegalArgumentException ex) {
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid category filter");
+      }
+    }
+    LocalDate targetDate = null;
+    if (dateFilter != null && !dateFilter.isEmpty()) {
+      targetDate = parseStrictDate(dateFilter, "date");
+    }
 
     List<Rental> rentals = rentalRepository.findAllByOrderByIdAsc();
     if (status != null) {
       final RentalStatus targetStatus = status;
       rentals = rentals.stream().filter(r -> r.getStatus() == targetStatus).toList();
     }
-    if (dateFilter != null && !dateFilter.isEmpty()) {
-      final LocalDate targetDate = LocalDate.parse(dateFilter);
+    if (category != null) {
+      final DeviceCategory targetCategory = category;
+      rentals = rentals.stream().filter(r -> r.getDevice().getCategory() == targetCategory).toList();
+    }
+    if (targetDate != null) {
+      final LocalDate filterDate = targetDate;
       rentals = rentals.stream()
-          .filter(r -> !r.getStartDate().isAfter(targetDate) && r.getEndDate().isAfter(targetDate))
+          .filter(r -> !r.getStartDate().isAfter(filterDate) && !r.getEndDate().isBefore(filterDate))
           .toList();
     }
     return rentals;
@@ -86,6 +104,15 @@ public class RentalService {
         .anyMatch(other -> periodsOverlap(start, end, other.getStartDate(), other.getEndDate()));
   }
 
+  static int toIntExactOrBadRequest(long value, String fieldName) {
+    try {
+      return Math.toIntExact(value);
+    } catch (ArithmeticException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, fieldName + " exceeds supported VND range");
+    }
+  }
+
+  @Transactional
   public Rental createRental(CreateRentalRequest request) {
     if (request == null || request.getCustomerName() == null || request.getCustomerName().isBlank()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "customerName is required");
@@ -93,7 +120,7 @@ public class RentalService {
     if (request.getDeviceId() == null) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "deviceId is required");
     }
-    Device device = deviceRepository.findById(request.getDeviceId())
+    Device device = deviceRepository.findByIdForUpdate(request.getDeviceId())
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Device not found"));
     LocalDate startDate = parseStrictDate(request.getStartDate(), "startDate");
     LocalDate endDate = parseStrictDate(request.getEndDate(), "endDate");
@@ -116,9 +143,24 @@ public class RentalService {
     rental.setCustomerName(request.getCustomerName().trim());
     rental.setStartDate(startDate);
     rental.setEndDate(endDate);
-    rental.setRentalFee((int) days * device.getDailyRate());
+    rental.setRentalFee(toIntExactOrBadRequest(days * (long) device.getDailyRate(), "rentalFee"));
     rental.setDeposit(device.getDeposit());
     rental.setStatus(RentalStatus.RESERVED);
+    return rentalRepository.save(rental);
+  }
+
+  @Transactional
+  public Rental pickUpRental(Long rentalId) {
+    Rental rental = rentalRepository.findByIdForUpdate(rentalId)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Rental not found"));
+    if (rental.getStatus() != RentalStatus.RESERVED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only RESERVED rentals can be picked up");
+    }
+    LocalDate today = getToday();
+    if (today.isBefore(rental.getStartDate()) || today.isAfter(rental.getEndDate())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Pick-up is only allowed during the rental period");
+    }
+    rental.setStatus(RentalStatus.PICKED_UP);
     return rentalRepository.save(rental);
   }
 }
