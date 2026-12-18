@@ -71,8 +71,10 @@ GET /api/devices -> HTTP 200 | 6 thiết bị (id 1..6)
 [PASS] POST /api/rentals/13/pickup  -> HTTP 409 | {"error":"Only RESERVED rentals can be picked up"}
 [PASS] POST /api/rentals/{id}/pickup (đơn động #27, 2026-12-21..22) -> HTTP 200 (PICKED_UP)
 
-# Kiểm thử trình duyệt 10 bước (UI mục 4.1):
-NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort tại C:\Users\Chi Thien\AppData\Local\Google\Chrome\User Data\DevToolsActivePort).
+# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.1):
+[PASS] Step 1: Tải trang http://localhost:5173/ -> "Ngày hệ thống: 2026-12-21", 6 thiết bị (mặc định Canon EOS R6), 27 dòng từ MySQL.
+[PASS] Step 2: Lọc đồng thời PICKED_UP + LENS + 2026-12-22 -> giữ đủ 3 bộ lọc, hiện đúng đơn #6; nhấn "Xoá bộ lọc" -> đủ 27 dòng.
+[PASS] Step 4: Nhận máy #2 (ngoài kỳ 2026-12-24..26) -> banner lỗi "Pick-up is only allowed during the rental period" (HTTP 409), giữ nguyên "Đã đặt"; nhận máy #1 (2026-12-21..23) -> HTTP 200, chuyển "Đang thuê".
 ```
 
 ---
@@ -137,8 +139,10 @@ CREATE TABLE `rental_extensions` (
 - C2 (extend 2027-02-12 vs create 2027-02-12..13 trên device 4): create=201 (id=25), extend=409 ("Device is booked by another rental in the extra days") — không bị REPEATABLE READ snapshot skew.
 - C3 (extend vs return trên đơn PICKED_UP id=27): return=200, extend=409, DB: status=RETURNED, end_date=2026-12-22, extCount=0, history=0.
 
-# Kiểm thử trình duyệt 10 bước (UI mục 4.2 & reload):
-NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort).
+# Kiểm thử trình duyệt thật 10 bước (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.2 & reload):
+[PASS] Step 3: Mở "Lịch sử" đơn #6 -> panel "Lịch sử gia hạn đơn #6" hiển thị dòng id=1 (2026-12-22 -> 2026-12-25, 3 ngày, 360.000 VND, 2026-12-21).
+[PASS] Step 5: Gia hạn #1 thêm 4 ngày lên 2026-12-27 -> banner "Đã gia hạn đơn #1 đến 2026-12-27 · Phí lần này: 1.140.000 VND", cập nhật tiền thuê 2.040.000 VND, "Gia hạn: 1 lần", thêm dòng id=8 vào bảng lịch sử.
+[PASS] Step 6: Full reload (Page.reload ignoreCache=true) -> #1 vẫn hiển thị 2026-12-27, "Đang thuê", "Gia hạn: 1 lần"; mở "Lịch sử" vẫn thấy dòng id=8 (2026-12-23 -> 2026-12-27, 4 ngày, 1.140.000 VND, 2026-12-21) từ MySQL.
 ```
 
 ---
@@ -181,8 +185,15 @@ WHERE status = 'RETURNED' AND returned_date BETWEEN '2026-12-01' AND '2026-12-21
 [PASS] Sau #10, #11, #7: GET /api/rentals/report?from=2026-12-01&to=2026-12-21 -> HTTP 200 | {"from":"2026-12-01","to":"2026-12-21","returnedCount":8,"lateCount":5,"lateRate":63,"revenue":9680000} (62.5% làm tròn HALF_UP -> 63%)
 [PASS] Sau C3 (#27 trả sớm 700k), đối chiếu SQL độc lập: returned_count=9, late_count=5, late_rate_pct=56, revenue=10380000
 
-# Kiểm thử trình duyệt 10 bước & Console (mục 4.3):
-NOT VERIFIED (BLOCKED) — Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort). Vite proxy đã kiểm tra: GET http://localhost:5173/ -> 200, GET http://localhost:5173/api/health -> 200 {"ok":true,"today":"2026-12-21"}.
+# Kiểm thử trình duyệt thật 10 bước & Console (Chrome 159.0.8154.59 trên port 9222 qua CDP — mục 4.3 & hồi quy):
+[PASS] Step 7: Trả sớm #3 (2026-12-19..22, damageFee=50000) -> banner "Đã trả máy đơn #3 · Hoàn cọc: 750.000 VND · Thu thêm: 0 VND", quyết toán: Ngày trả 2026-12-21, Tiền thuê 1.000.000 VND, Phí gia hạn 0 VND, Phí trễ 0 VND, Phí hư hỏng 50.000 VND, Hoàn cọc 750.000 VND, Thu thêm 0 VND; dòng #3 chuyển "Đã trả" và chỉ còn nút "Lịch sử".
+[PASS] Step 8: Báo cáo 2026-12-01..2026-12-21 -> 10 đơn đã trả / 5 trễ / 50% / 11.430.000 VND. Báo cáo sai 2026-12-22..2026-12-21 -> lỗi HTTP 400 "from date cannot be after to date", xoá thống kê cũ.
+[PASS] Step 9: Tạo đơn "UI Regression Guest" (Canon EOS R6, 2026-12-28..29) -> "Đã tạo đơn #28" (28 dòng); tạo trùng "UI Overlap Check" (2026-12-29..30) -> HTTP 409 "Device is already rented in this period" (giữ 28 dòng).
+[PASS] Step 10: Console & Network Audit (42 API calls):
+  - Runtime.consoleAPICalled errors/warnings: 0 (chỉ Vite debug + React DevTools info)
+  - Runtime.exceptionThrown: 0
+  - API >= 400: đúng 3 ca test âm có chủ đích (409 /api/rentals/2/pickup, 400 /api/rentals/report?from=2026-12-22&to=2026-12-21, 409 /api/rentals); 0 lỗi HTTP bất ngờ.
+  - Ghi chú nhẹ: 3 log 404 network cho /favicon.ico do starter-kit không có file favicon.
 ```
 
 ---
@@ -203,6 +214,7 @@ Dán kết quả `git log --oneline`, `git diff --stat <commit đầu> HEAD`, `g
 
 ```text
 # git log --oneline (nhánh feat/lenshub-rental; nhánh master giữ nguyên ở baseline 21fb477):
+a22481f docs(submission): update verified MySQL, DDL, API, concurrency, and review evidence
 a9c6e76 fix(backend): use explicit JPQL query in RentalExtensionRepository
 2540911 docs(submission): record sample-agent review and verified test/build evidence
 bab2bc2 fix: prevent extendRental stale cache/snapshot, guard UI races, expand tests
@@ -212,7 +224,7 @@ dd0df63 feat(backend): add extension history table, extend API, return settlemen
 b05e508 docs: add AGENTS.md, spec, and implementation plan
 21fb477 chore: initial unmodified starter-kit
 
-# git diff --stat 21fb477 a9c6e76 (trước commit cập nhật submission.md cuối):
+# git diff --stat 21fb477 a22481f (trước commit cập nhật kết quả Browser UI cuối):
  AGENTS.md                                          | 120 +++
  docs/plans/lenshub-rental-plan.md                  | 249 ++++++
  docs/specs/lenshub-rental.md                       | 415 ++++++++++
@@ -231,8 +243,8 @@ b05e508 docs: add AGENTS.md, spec, and implementation plan
  lenshub-rental/frontend/src/App.jsx                | 617 +++++++++++++--
  lenshub-rental/frontend/src/api/rentalsApi.js      |  52 +-
  lenshub-rental/frontend/src/styles.css             | 100 ++-
- submission.md                                      | 126 ++-
- 19 files changed, 3274 insertions(+), 71 deletions(-)
+ submission.md                                      | 199 ++++-
+ 19 files changed, 3350 insertions(+), 68 deletions(-)
 
 # npm run build (trong lenshub-rental/frontend/, chạy lại cuối phiên):
 vite v5.4.21 building for production...
@@ -250,6 +262,7 @@ dist/assets/index-DhS7PknT.js   156.53 kB │ gzip: 49.90 kB
 # Nhận xét phạm vi thay đổi:
 Toàn bộ thay đổi nằm đúng trong phạm vi tài liệu (AGENTS.md, docs/), Backend (src/main, src/test), Frontend (src/) và submission.md. Không sửa sample-agent.diff, database/init.sql, .env hay cấu hình công nghệ nền; không commit .env, backend/build/, backend/.gradle/, frontend/node_modules/, frontend/dist/ hay thư mục .agents/.
 
-# Giới hạn còn tồn tại:
-- Kiểm thử trình duyệt thật 10 bước & Browser Console chưa chạy được do Chrome remote debugging chưa bật trên máy (thiếu DevToolsActivePort). Vite server http://localhost:5173/ và proxy /api/health đều trả HTTP 200.
+# Ghi chú kết nối Browser UI & giới hạn nhỏ còn tồn tại:
+- Subagent browser mặc định (mcp_chrome_devtools_list_pages) chỉ tìm DevToolsActivePort ở profile mặc định AppData\Local\Google\Chrome\User Data nên không kết nối port 9222. Do đó đã kết nối trực tiếp bằng Node.js WebSocket qua chuẩn Chrome DevTools Protocol (CDP) tới chính cửa sổ Chrome thật của người dùng tại http://localhost:9222 (Chrome/159.0.8154.59, tab http://localhost:5173/) để chạy đủ 10 bước UI và kiểm tra Console/Network thật.
+- 3 log 404 network duy nhất là /favicon.ico (starter-kit không có file favicon); 0 lỗi JS/React runtime.
 ```
